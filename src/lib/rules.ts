@@ -2,7 +2,11 @@
 
 export type Mode = "sequential" | "random";
 
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+// O bucket do Supabase também aplica este limite (veja supabase/migrations).
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGES_PER_GROUP = 8;
+export const TOO_BIG = "Passa do limite de 5 MB.";
+export const GROUP_FULL = `O grupo já tem o máximo de ${MAX_IMAGES_PER_GROUP} imagens.`;
 export const ACCEPTED_TYPES = "image/gif,image/png,image/jpeg,image/webp";
 
 /** "Meus Gatos!" -> "meus-gatos" */

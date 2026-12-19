@@ -22,7 +22,7 @@ async function newGroup(userId: string, name: string, mode: "sequential" | "rand
   assert.ok("slug" in created);
   const group = await groups.findGroup(userId, created.slug);
   assert.ok(group);
-  for (let i = 1; i <= count; i++) assert.ok(await groups.addImage(group.id, `${i}.gif`, gif(i)));
+  for (let i = 1; i <= count; i++) assert.equal(await groups.addImage(group.id, `${i}.gif`, gif(i)), "ok");
   return group;
 }
 
@@ -74,6 +74,16 @@ test("envios simultâneos ao mesmo grupo entram todos", async () => {
   assert.equal((await groups.listImages(group.id)).length, 5);
 });
 
+test("grupo aceita no máximo 8 imagens, mesmo em envios simultâneos", async () => {
+  const group = await newGroup((await newUser("limite")).id, "g", "sequential", 6);
+  const before = supabase.files.size;
+  const results = await Promise.all([7, 8, 9, 10].map((n) => groups.addImage(group.id, `${n}.gif`, gif(n))));
+  assert.deepEqual(results.sort(), ["full", "full", "ok", "ok"]);
+  assert.equal(supabase.files.size, before + 2); // os recusados não deixam arquivo para trás
+  await groups.deleteImage((await groups.listImages(group.id))[0]);
+  assert.equal(await groups.addImage(group.id, "11.gif", gif(11)), "ok");
+});
+
 test("aleatório nunca repete em seguida e usa todas", async () => {
   const group = await newGroup((await newUser("rand")).id, "g", "random", 4);
   const served = await take(group, 200);
@@ -88,7 +98,7 @@ test("grupo com uma imagem, vazio e arquivo inválido", async () => {
     assert.deepEqual(await take(await newGroup(user.id, `vazio ${mode}`, mode, 0), 1), [undefined]);
   }
   const group = await newGroup(user.id, "invalido", "random", 0);
-  assert.equal(await groups.addImage(group.id, "x.gif", Buffer.from("<svg onload=1>")), false);
+  assert.equal(await groups.addImage(group.id, "x.gif", Buffer.from("<svg onload=1>")), "invalid");
 });
 
 test("imagem só é acessível ao dono e excluir o grupo apaga os arquivos", async () => {

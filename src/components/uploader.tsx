@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ACCEPTED_TYPES, MAX_IMAGE_BYTES } from "@/lib/rules.ts";
+import { ACCEPTED_TYPES, GROUP_FULL, MAX_IMAGE_BYTES, MAX_IMAGES_PER_GROUP, TOO_BIG } from "@/lib/rules.ts";
 
-export function Uploader({ slug }: { slug: string }) {
+/** `free` é quantas imagens ainda cabem no grupo. */
+export function Uploader({ slug, free }: { slug: string; free: number }) {
+  const full = free <= 0;
   const router = useRouter();
   const [progress, setProgress] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -14,11 +16,13 @@ export function Uploader({ slug }: { slug: string }) {
   async function upload(files: File[]) {
     if (progress || files.length === 0) return;
     const failed: string[] = [];
+    let sent = 0;
     setErrors([]);
     for (const [index, file] of files.entries()) {
       setProgress(`Enviando ${index + 1} de ${files.length}…`);
-      const error = await send(file);
+      const error = sent < free ? await send(file) : GROUP_FULL;
       if (error) failed.push(`${file.name}: ${error}`);
+      else sent++;
     }
     setErrors(failed);
     setProgress(null);
@@ -26,7 +30,7 @@ export function Uploader({ slug }: { slug: string }) {
   }
 
   async function send(file: File): Promise<string | null> {
-    if (file.size > MAX_IMAGE_BYTES) return "Passa do limite de 10 MB.";
+    if (file.size > MAX_IMAGE_BYTES) return TOO_BIG;
     try {
       const response = await fetch(`/api/groups/${slug}/images?nome=${encodeURIComponent(file.name)}`, {
         method: "POST",
@@ -44,7 +48,7 @@ export function Uploader({ slug }: { slug: string }) {
   return (
     <>
       <label
-        className={dragging ? "dropzone over" : "dropzone"}
+        className={full ? "dropzone full" : dragging ? "dropzone over" : "dropzone"}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
@@ -57,15 +61,19 @@ export function Uploader({ slug }: { slug: string }) {
           type="file"
           accept={ACCEPTED_TYPES}
           multiple
-          disabled={progress !== null}
+          disabled={progress !== null || full}
           onChange={(e) => {
             const files = [...(e.target.files ?? [])];
             e.target.value = "";
             void upload(files);
           }}
         />
-        <strong aria-live="polite">{progress ?? "Escolha ou arraste as imagens"}</strong>
-        <span className="muted">GIF, PNG, JPG ou WebP, até 10 MB cada</span>
+        <strong aria-live="polite">{progress ?? (full ? "Grupo completo" : "Escolha ou arraste as imagens")}</strong>
+        <span className="muted">
+          {full
+            ? "Exclua uma imagem para enviar outra."
+            : `GIF, PNG, JPG ou WebP, até 5 MB cada e ${MAX_IMAGES_PER_GROUP} por grupo`}
+        </span>
       </label>
       {errors.length > 0 && (
         <ul className="error" role="alert">{errors.map((error) => <li key={error}>{error}</li>)}</ul>

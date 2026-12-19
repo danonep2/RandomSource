@@ -7,6 +7,7 @@ import { ModePicker } from "@/components/mode-picker.tsx";
 import { Uploader } from "@/components/uploader.tsx";
 import { findGroup, listImages } from "@/lib/groups.ts";
 import { siteOrigin } from "@/lib/origin.ts";
+import { MAX_IMAGES_PER_GROUP } from "@/lib/rules.ts";
 import { requireUser } from "@/lib/session.ts";
 
 export default async function GroupPage({ params }: { params: Promise<{ grupo: string }> }) {
@@ -27,8 +28,8 @@ export default async function GroupPage({ params }: { params: Promise<{ grupo: s
       </section>
 
       <section>
-        <h2>Imagens ({images.length})</h2>
-        <Uploader slug={group.slug} />
+        <h2>Imagens ({images.length} de {MAX_IMAGES_PER_GROUP})</h2>
+        <Uploader slug={group.slug} free={MAX_IMAGES_PER_GROUP - images.length} />
         <ol className="images">
           {images.map((image, index) => (
             <li key={image.id}>

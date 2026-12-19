@@ -148,6 +148,8 @@ main > .url-box { margin-top: 0; }
 }
 .dropzone:hover, .dropzone.over, .dropzone:focus-within { border-color: var(--accent); }
 .dropzone input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.dropzone.full, .dropzone.full input { cursor: not-allowed; }
+.dropzone.full:hover { border-color: var(--line); }
 .dropzone + .error { margin-top: 12px; }
 .images {
   list-style: none; margin: 24px 0 0; padding: 0;

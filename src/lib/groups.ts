@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, isUniqueViolation } from "./db.ts";
-import { slugify, type Mode } from "./rules.ts";
+import { MAX_IMAGES_PER_GROUP, slugify, type Mode } from "./rules.ts";
 import { deleteFiles, getFile, putFile } from "./storage.ts";
 
 export type Group = { id: string; name: string; slug: string; mode: Mode };
@@ -72,27 +72,37 @@ export function detectImageType(bytes: Uint8Array): string | null {
   return null;
 }
 
-export async function addImage(groupId: string, filename: string, bytes: Uint8Array): Promise<boolean> {
+export async function addImage(
+  groupId: string,
+  filename: string,
+  bytes: Uint8Array,
+): Promise<"ok" | "invalid" | "full"> {
   const contentType = detectImageType(bytes);
-  if (!contentType) return false;
+  if (!contentType) return "invalid";
 
   const id = randomUUID();
   const key = `${id}.${contentType.split("/")[1]}`;
   await putFile(key, bytes, contentType);
+  let added: boolean;
   try {
-    await db().begin(async (sql) => {
-      // Trava o grupo para que envios simultâneos não disputem a mesma posição.
+    added = await db().begin(async (sql) => {
+      // Trava o grupo para que envios simultâneos não disputem a mesma posição nem passem do limite.
       await sql`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
+      const [{ total }] = await sql<{ total: number }[]>`
+        SELECT COUNT(*)::int AS total FROM images WHERE group_id = ${groupId}`;
+      if (total >= MAX_IMAGES_PER_GROUP) return false;
       await sql`
         INSERT INTO images (id, group_id, storage_key, filename, content_type, size, position)
         VALUES (${id}, ${groupId}, ${key}, ${filename.slice(0, 200)}, ${contentType}, ${bytes.byteLength},
           (SELECT COALESCE(MAX(position), 0) + 1 FROM images WHERE group_id = ${groupId}))`;
+      return true;
     });
   } catch (error) {
     await deleteFiles([key]);
     throw error;
   }
-  return true;
+  if (!added) await deleteFiles([key]);
+  return added ? "ok" : "full";
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
