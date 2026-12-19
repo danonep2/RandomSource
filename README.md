@@ -3,6 +3,15 @@
 Várias imagens ou GIFs em uma única URL. Cada consulta a `/usuario/grupo` devolve uma imagem
 diferente do grupo, em ordem sequencial ou aleatória.
 
+## Configurar o Supabase
+
+Dados e arquivos ficam no Supabase: Postgres para contas, grupos e imagens; Storage para os arquivos.
+
+1. Crie um projeto em [supabase.com](https://supabase.com) e guarde a senha do banco.
+2. No **SQL Editor**, cole o conteúdo de `supabase/migrations/20261219190659_inicial.sql` e execute.
+   Isso cria as tabelas e o bucket privado `images`.
+3. Copie `.env.example` para `.env.local` e preencha as três variáveis com os dados do projeto.
+
 ## Rodar
 
 ```
@@ -10,10 +19,8 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:3000. O banco (SQLite) e os arquivos enviados ficam em `data/`; apague essa
-pasta para recomeçar do zero.
-
-`npm test` roda os testes das regras, `npm run typecheck` confere os tipos.
+Abra http://localhost:3000. `npm test` roda os testes das regras com um Postgres em memória, sem tocar
+no seu projeto Supabase; `npm run typecheck` confere os tipos.
 
 ## Como funciona
 
@@ -26,16 +33,17 @@ pasta para recomeçar do zero.
   um parâmetro qualquer (`?1`, `?2`) para forçar consultas separadas. Serviços com proxy de imagens
   próprio também podem guardar cópia.
 
+- O navegador nunca fala com o Supabase: todo acesso passa pelo servidor. As tabelas têm RLS ligado e
+  nenhuma política, então a API pública do projeto não devolve nada.
+- As contas são próprias do site (tabela `users`), não do Supabase Auth, porque o cadastro não pede e-mail.
+
 ## Antes de publicar na Vercel
 
-O disco da Vercel não é persistente, então a versão local não funciona lá sem estes passos:
-
-1. **Banco:** crie um banco Turso (libSQL) e defina `DATABASE_URL` e `DATABASE_AUTH_TOKEN`.
-   O código usa o mesmo cliente para o arquivo local e para o remoto.
-2. **Arquivos:** reimplemente as três funções de `src/lib/storage.ts` com Vercel Blob ou S3.
-3. **Envio:** a Vercel limita o corpo da requisição a 4,5 MB. Para manter os 10 MB, envie do
-   navegador direto para o Blob/S3.
-4. **Contas:** ainda faltam limite de tentativas de login e recuperação de senha.
+1. Defina `DATABASE_URL`, `SUPABASE_URL` e `SUPABASE_SECRET_KEY` nas variáveis de ambiente do projeto
+   e escolha para as funções uma região próxima à do Supabase.
+2. **Envio:** a Vercel limita o corpo da requisição a 4,5 MB. Para manter os 10 MB, envie do
+   navegador direto para o Storage com URLs assinadas.
+3. **Contas:** ainda faltam limite de tentativas de login e recuperação de senha.
 
 ## Licença
 

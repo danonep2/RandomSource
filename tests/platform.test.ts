@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { startFakeSupabase } from "./fake-supabase.ts";
 
-process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "random-source-"));
-delete process.env.DATABASE_URL;
+const supabase = await startFakeSupabase();
+after(() => supabase.stop());
+Object.assign(process.env, supabase.env);
 const accounts = await import("../src/lib/accounts.ts");
 const groups = await import("../src/lib/groups.ts");
 const { slugify } = await import("../src/lib/rules.ts");
@@ -69,6 +68,12 @@ test("consultas simultâneas não repetem a mesma imagem", async () => {
   assert.equal(new Set(served.map((image) => image?.id)).size, 5);
 });
 
+test("envios simultâneos ao mesmo grupo entram todos", async () => {
+  const group = await newGroup((await newUser("envios")).id, "g", "sequential", 0);
+  await Promise.all([1, 2, 3, 4, 5].map((n) => groups.addImage(group.id, `${n}.gif`, gif(n))));
+  assert.equal((await groups.listImages(group.id)).length, 5);
+});
+
 test("aleatório nunca repete em seguida e usa todas", async () => {
   const group = await newGroup((await newUser("rand")).id, "g", "random", 4);
   const served = await take(group, 200);
@@ -92,9 +97,9 @@ test("imagem só é acessível ao dono e excluir o grupo apaga os arquivos", asy
   const [image] = await groups.listImages(group.id);
   assert.ok(await groups.findOwnedImage(owner.id, image.id));
   assert.equal(await groups.findOwnedImage(other.id, image.id), null);
-  const files = () => readdirSync(path.join(process.env.DATA_DIR!, "uploads"));
-  assert.ok(files().includes(image.storageKey));
+  assert.equal(await groups.findOwnedImage(owner.id, "nao-e-uuid"), null);
+  assert.deepEqual(new Uint8Array(await new Response(await groups.readImage(image)).arrayBuffer()), gif(1));
   await groups.deleteGroup(group.id);
-  assert.ok(!files().includes(image.storageKey));
+  assert.ok(!supabase.files.has(image.storageKey));
   assert.equal(await groups.findPublicGroup("dono", "g"), null);
 });

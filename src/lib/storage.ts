@@ -1,21 +1,34 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { DATA_DIR } from "./db.ts";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { requireEnv } from "./env.ts";
 
-// Único ponto que conhece onde os arquivos ficam. Para migrar para o
-// Vercel Blob/S3, basta reimplementar estas três funções.
-const root = path.join(/*turbopackIgnore: true*/ DATA_DIR, "uploads");
-const locate = (key: string) => path.join(/*turbopackIgnore: true*/ root, key);
+// Único ponto que conhece onde os arquivos ficam: um bucket privado do Supabase Storage.
+const BUCKET = "images";
 
-export async function putFile(key: string, bytes: Uint8Array): Promise<void> {
-  await mkdir(root, { recursive: true });
-  await writeFile(locate(key), bytes);
+let client: SupabaseClient | undefined;
+
+function bucket() {
+  client ??= createClient(requireEnv("SUPABASE_URL"), requireEnv("SUPABASE_SECRET_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return client.storage.from(BUCKET);
 }
 
-export async function getFile(key: string): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await readFile(locate(key)));
+export async function putFile(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+  const { error } = await bucket().upload(key, bytes, { contentType });
+  if (error) throw error;
 }
 
-export async function deleteFile(key: string): Promise<void> {
-  await rm(locate(key), { force: true });
+/** Devolve o arquivo em fluxo, sem carregar tudo na memória do servidor. */
+export async function getFile(key: string): Promise<ReadableStream> {
+  const { data, error } = await bucket().download(key).asStream();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteFiles(keys: string[]): Promise<void> {
+  // O Storage aceita no máximo 1000 arquivos por chamada.
+  for (let i = 0; i < keys.length; i += 1000) {
+    const { error } = await bucket().remove(keys.slice(i, i + 1000));
+    if (error) throw error;
+  }
 }

@@ -1,27 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type { Row } from "@libsql/client";
 import { db, isUniqueViolation } from "./db.ts";
 import { slugify, type Mode } from "./rules.ts";
-import { deleteFile, getFile, putFile } from "./storage.ts";
+import { deleteFiles, getFile, putFile } from "./storage.ts";
 
 export type Group = { id: string; name: string; slug: string; mode: Mode };
 export type GroupSummary = Group & { imageCount: number; coverId: string | null };
 export type Image = { id: string; storageKey: string; filename: string; contentType: string; size: number };
 
-const toGroup = (r: Row): Group => ({
-  id: String(r.id),
-  name: String(r.name),
-  slug: String(r.slug),
-  mode: r.mode as Mode,
-});
-
-const toImage = (r: Row): Image => ({
-  id: String(r.id),
-  storageKey: String(r.storage_key),
-  filename: String(r.filename),
-  contentType: String(r.content_type),
-  size: Number(r.size),
-});
+const groupColumns = () => db()`g.id, g.name, g.slug, g.mode`;
+const imageColumns = () => db()`i.id, i.storage_key, i.filename, i.content_type, i.size`;
 
 export async function createGroup(
   userId: string,
@@ -32,10 +19,7 @@ export async function createGroup(
   const slug = slugify(name);
   if (!slug) return { error: "Dê um nome com pelo menos uma letra ou número." };
   try {
-    await (await db()).execute({
-      sql: "INSERT INTO groups (id, user_id, name, slug, mode, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-      args: [randomUUID(), userId, name, slug, mode, Date.now()],
-    });
+    await db()`INSERT INTO groups (user_id, name, slug, mode) VALUES (${userId}, ${name}, ${slug}, ${mode})`;
   } catch (error) {
     if (isUniqueViolation(error)) return { error: `Você já tem um grupo em /${slug}. Escolha outro nome.` };
     throw error;
@@ -44,59 +28,38 @@ export async function createGroup(
 }
 
 export async function listGroups(userId: string): Promise<GroupSummary[]> {
-  const { rows } = await (await db()).execute({
-    sql: `SELECT g.*,
-            (SELECT COUNT(*) FROM images WHERE group_id = g.id) AS image_count,
-            (SELECT id FROM images WHERE group_id = g.id ORDER BY position LIMIT 1) AS cover_id
-          FROM groups g WHERE g.user_id = ? ORDER BY g.created_at DESC`,
-    args: [userId],
-  });
-  return rows.map((r) => ({
-    ...toGroup(r),
-    imageCount: Number(r.image_count),
-    coverId: r.cover_id === null ? null : String(r.cover_id),
-  }));
+  return db()<GroupSummary[]>`
+    SELECT ${groupColumns()},
+      (SELECT COUNT(*)::int FROM images WHERE group_id = g.id) AS image_count,
+      (SELECT id FROM images WHERE group_id = g.id ORDER BY position LIMIT 1) AS cover_id
+    FROM groups g WHERE g.user_id = ${userId} ORDER BY g.created_at DESC`;
 }
 
 export async function findGroup(userId: string, slug: string): Promise<Group | null> {
-  const { rows } = await (await db()).execute({
-    sql: "SELECT * FROM groups WHERE user_id = ? AND slug = ?",
-    args: [userId, slug],
-  });
-  return rows[0] ? toGroup(rows[0]) : null;
+  const [group] = await db()<Group[]>`
+    SELECT ${groupColumns()} FROM groups g WHERE g.user_id = ${userId} AND g.slug = ${slug}`;
+  return group ?? null;
 }
 
 export async function findPublicGroup(username: string, slug: string): Promise<Group | null> {
-  const { rows } = await (await db()).execute({
-    sql: `SELECT g.* FROM groups g JOIN users u ON u.id = g.user_id
-          WHERE u.username = ? AND g.slug = ?`,
-    args: [username.toLowerCase(), slug.toLowerCase()],
-  });
-  return rows[0] ? toGroup(rows[0]) : null;
+  const [group] = await db()<Group[]>`
+    SELECT ${groupColumns()} FROM groups g JOIN users u ON u.id = g.user_id
+    WHERE u.username = ${username.toLowerCase()} AND g.slug = ${slug.toLowerCase()}`;
+  return group ?? null;
 }
 
 export async function setGroupMode(groupId: string, mode: Mode): Promise<void> {
-  await (await db()).execute({ sql: "UPDATE groups SET mode = ? WHERE id = ?", args: [mode, groupId] });
+  await db()`UPDATE groups SET mode = ${mode} WHERE id = ${groupId}`;
 }
 
 export async function deleteGroup(groupId: string): Promise<void> {
   const images = await listImages(groupId);
-  await (await db()).batch(
-    [
-      { sql: "DELETE FROM images WHERE group_id = ?", args: [groupId] },
-      { sql: "DELETE FROM groups WHERE id = ?", args: [groupId] },
-    ],
-    "write",
-  );
-  await Promise.all(images.map((image) => deleteFile(image.storageKey)));
+  await db()`DELETE FROM groups WHERE id = ${groupId}`; // as imagens saem em cascata
+  await deleteFiles(images.map((image) => image.storageKey));
 }
 
 export async function listImages(groupId: string): Promise<Image[]> {
-  const { rows } = await (await db()).execute({
-    sql: "SELECT * FROM images WHERE group_id = ? ORDER BY position",
-    args: [groupId],
-  });
-  return rows.map(toImage);
+  return db()<Image[]>`SELECT ${imageColumns()} FROM images i WHERE i.group_id = ${groupId} ORDER BY i.position`;
 }
 
 /** Identifica o formato pelos bytes do arquivo, sem confiar na extensão. */
@@ -115,64 +78,62 @@ export async function addImage(groupId: string, filename: string, bytes: Uint8Ar
 
   const id = randomUUID();
   const key = `${id}.${contentType.split("/")[1]}`;
-  await putFile(key, bytes);
+  await putFile(key, bytes, contentType);
   try {
-    await (await db()).execute({
-      sql: `INSERT INTO images (id, group_id, storage_key, filename, content_type, size, position, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM images WHERE group_id = ?), ?)`,
-      args: [id, groupId, key, filename.slice(0, 200), contentType, bytes.byteLength, groupId, Date.now()],
+    await db().begin(async (sql) => {
+      // Trava o grupo para que envios simultâneos não disputem a mesma posição.
+      await sql`SELECT id FROM groups WHERE id = ${groupId} FOR UPDATE`;
+      await sql`
+        INSERT INTO images (id, group_id, storage_key, filename, content_type, size, position)
+        VALUES (${id}, ${groupId}, ${key}, ${filename.slice(0, 200)}, ${contentType}, ${bytes.byteLength},
+          (SELECT COALESCE(MAX(position), 0) + 1 FROM images WHERE group_id = ${groupId}))`;
     });
   } catch (error) {
-    await deleteFile(key);
+    await deleteFiles([key]);
     throw error;
   }
   return true;
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /** Busca uma imagem apenas se ela pertencer ao usuário informado. */
 export async function findOwnedImage(userId: string, imageId: string): Promise<Image | null> {
-  const { rows } = await (await db()).execute({
-    sql: `SELECT i.* FROM images i JOIN groups g ON g.id = i.group_id
-          WHERE i.id = ? AND g.user_id = ?`,
-    args: [imageId, userId],
-  });
-  return rows[0] ? toImage(rows[0]) : null;
+  if (!UUID.test(imageId)) return null; // vem da URL; o Postgres recusaria com erro
+  const [image] = await db()<Image[]>`
+    SELECT ${imageColumns()} FROM images i JOIN groups g ON g.id = i.group_id
+    WHERE i.id = ${imageId} AND g.user_id = ${userId}`;
+  return image ?? null;
 }
 
 export async function deleteImage(image: Image): Promise<void> {
-  await (await db()).execute({ sql: "DELETE FROM images WHERE id = ?", args: [image.id] });
-  await deleteFile(image.storageKey);
+  await db()`DELETE FROM images WHERE id = ${image.id}`;
+  await deleteFiles([image.storageKey]);
 }
-
-const FIRST = "(SELECT MIN(position) FROM images WHERE group_id = groups.id)";
-const NEXT: Record<Mode, string> = {
-  // A próxima depois da última entregue; no fim, volta para a primeira.
-  sequential: `(SELECT MIN(position) FROM images
-                WHERE group_id = groups.id AND position > groups.last_position)`,
-  // Qualquer uma, menos a última entregue, para nunca repetir em seguida.
-  random: `(SELECT position FROM images
-            WHERE group_id = groups.id AND position <> groups.last_position
-            ORDER BY RANDOM() LIMIT 1)`,
-};
 
 /**
  * Escolhe a próxima imagem do grupo e registra a escolha. Tudo acontece em um
  * único UPDATE para que consultas simultâneas não recebam a mesma posição.
  */
 export async function nextImage(group: Group): Promise<Image | null> {
-  const client = await db();
-  const updated = await client.execute({
-    sql: `UPDATE groups SET last_position = COALESCE(${NEXT[group.mode]}, ${FIRST}, 0)
-          WHERE id = ? RETURNING last_position`,
-    args: [group.id],
-  });
-  const position = updated.rows[0]?.last_position;
-  if (!position) return null;
-  const { rows } = await client.execute({
-    sql: "SELECT * FROM images WHERE group_id = ? AND position = ?",
-    args: [group.id, position],
-  });
-  return rows[0] ? toImage(rows[0]) : null;
+  const sql = db();
+  const next =
+    group.mode === "sequential"
+      ? // A próxima depois da última entregue; no fim, volta para a primeira.
+        sql`SELECT MIN(position) FROM images WHERE group_id = groups.id AND position > groups.last_position`
+      : // Qualquer uma, menos a última entregue, para nunca repetir em seguida.
+        sql`SELECT position FROM images WHERE group_id = groups.id AND position <> groups.last_position
+            ORDER BY random() LIMIT 1`;
+  const [image] = await sql<Image[]>`
+    WITH picked AS (
+      UPDATE groups
+      SET last_position = COALESCE((${next}), (SELECT MIN(position) FROM images WHERE group_id = groups.id), 0)
+      WHERE id = ${group.id}
+      RETURNING id, last_position
+    )
+    SELECT ${imageColumns()} FROM picked p
+    JOIN images i ON i.group_id = p.id AND i.position = p.last_position`;
+  return image ?? null;
 }
 
 export const readImage = (image: Image) => getFile(image.storageKey);
