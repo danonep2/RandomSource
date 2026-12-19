@@ -36,3 +36,7 @@ O disco da Vercel não é persistente, então a versão local não funciona lá 
 3. **Envio:** a Vercel limita o corpo da requisição a 4,5 MB. Para manter os 10 MB, envie do
    navegador direto para o Blob/S3.
 4. **Contas:** ainda faltam limite de tentativas de login e recuperação de senha.
+
+## Licença
+
+[MIT](LICENSE)
