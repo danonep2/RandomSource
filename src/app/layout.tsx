@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { AccountDialog } from "@/components/account-dialog.tsx";
+import { AccountLink } from "@/components/account-link.tsx";
+import { Ocean } from "@/components/ocean.tsx";
+import { siteOrigin } from "@/lib/origin.ts";
 import { currentUser } from "@/lib/session.ts";
 import { signOut } from "./actions.ts";
 import "./globals.css";
@@ -18,6 +22,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="pt-BR" className={archivo.variable}>
       <body>
+        <Ocean />
         <header className="topbar">
           <Link href={user ? "/painel" : "/"} className="brand">RandomSource</Link>
           <nav>
@@ -28,13 +33,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               </>
             ) : (
               <>
-                <Link href="/entrar">Entrar</Link>
-                <Link href="/cadastro" className="button small">Criar conta</Link>
+                <AccountLink mode="entrar">Entrar</AccountLink>
+                <AccountLink mode="cadastro" className="button small">Criar conta</AccountLink>
               </>
             )}
           </nav>
         </header>
         <main>{children}</main>
+        {!user && (
+          <Suspense>
+            <AccountDialog origin={await siteOrigin()} />
+          </Suspense>
+        )}
       </body>
     </html>
   );

@@ -33,7 +33,7 @@ export default async function Dashboard() {
           </ul>
         )}
       </section>
-      <section className="panel">
+      <section>
         <h2>Novo grupo</h2>
         <NewGroupForm prefix={`${await siteOrigin()}/${user.username}/`} />
       </section>

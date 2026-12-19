@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import type { FormState } from "@/app/actions.ts";
 
 type Props = {
@@ -8,11 +8,12 @@ type Props = {
   submit: string;
   /** Presente só no cadastro: mostra como ficará a URL do usuário. */
   origin?: string;
+  username: string;
+  onUsernameChange: (username: string) => void;
 };
 
-export function AccountForm({ action, submit, origin }: Props) {
+export function AccountForm({ action, submit, origin, username, onUsernameChange }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [username, setUsername] = useState("");
   return (
     <form action={formAction} className="stack">
       <label>
@@ -20,7 +21,7 @@ export function AccountForm({ action, submit, origin }: Props) {
         <input
           name="username"
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => onUsernameChange(e.target.value)}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}

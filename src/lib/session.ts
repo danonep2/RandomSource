@@ -11,7 +11,7 @@ export const currentUser = cache(async (): Promise<User | null> => {
 });
 
 export async function requireUser(): Promise<User> {
-  return (await currentUser()) ?? redirect("/entrar");
+  return (await currentUser()) ?? redirect("/?conta=entrar");
 }
 
 export async function startSession(userId: string): Promise<void> {
