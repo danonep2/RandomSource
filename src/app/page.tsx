@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { Demo } from "@/components/demo.tsx";
+import { Ocean } from "@/components/ocean.tsx";
+import { siteOrigin } from "@/lib/origin.ts";
 import { currentUser } from "@/lib/session.ts";
 
 export default async function Home() {
   const user = await currentUser();
   return (
     <div className="hero">
+      <Ocean />
       <div>
         <h1>Uma URL. Uma imagem diferente a cada consulta.</h1>
         <p className="lead">
@@ -16,7 +19,7 @@ export default async function Home() {
           {user ? "Abrir meus grupos" : "Criar conta"}
         </Link>
       </div>
-      <Demo />
+      <Demo host={new URL(await siteOrigin()).host} />
     </div>
   );
 }
