@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import sharp from "sharp";
 import { startFakeSupabase } from "./fake-supabase.ts";
 
 const supabase = await startFakeSupabase();
@@ -7,13 +8,17 @@ after(() => supabase.stop());
 Object.assign(process.env, supabase.env);
 const accounts = await import("../src/lib/accounts.ts");
 const groups = await import("../src/lib/groups.ts");
+const { db } = await import("../src/lib/db.ts");
 const { slugify } = await import("../src/lib/rules.ts");
 
 const gif = (n: number) => new Uint8Array([...Buffer.from("GIF89a"), n]);
 
+const usernames = new Map<string, string>();
+
 async function newUser(name: string) {
   const user = await accounts.createUser(name, "senha-de-teste");
   assert.ok(!("error" in user));
+  usernames.set(user.id, user.username);
   return user;
 }
 
@@ -23,12 +28,12 @@ async function newGroup(userId: string, name: string, mode: "sequential" | "rand
   const group = await groups.findGroup(userId, created.slug);
   assert.ok(group);
   for (let i = 1; i <= count; i++) assert.equal(await groups.addImage(group.id, `${i}.gif`, gif(i)), "ok");
-  return group;
+  return { ...group, username: usernames.get(userId)! };
 }
 
-async function take(group: Parameters<typeof groups.nextImage>[0], count: number) {
+async function take(group: { username: string; slug: string }, count: number) {
   const names: (string | undefined)[] = [];
-  for (let i = 0; i < count; i++) names.push((await groups.nextImage(group))?.filename);
+  for (let i = 0; i < count; i++) names.push((await groups.nextImage(group.username, group.slug))?.image?.filename);
   return names;
 }
 
@@ -64,8 +69,8 @@ test("sequencial percorre em ordem, dá a volta e tolera exclusão", async () =>
 
 test("consultas simultâneas não repetem a mesma imagem", async () => {
   const group = await newGroup((await newUser("conc")).id, "g", "sequential", 5);
-  const served = await Promise.all(Array.from({ length: 5 }, () => groups.nextImage(group)));
-  assert.equal(new Set(served.map((image) => image?.id)).size, 5);
+  const served = await Promise.all(Array.from({ length: 5 }, () => groups.nextImage(group.username, group.slug)));
+  assert.equal(new Set(served.map((next) => next?.image?.id)).size, 5);
 });
 
 test("envios simultâneos ao mesmo grupo entram todos", async () => {
@@ -115,4 +120,47 @@ test("imagem só é acessível ao dono e excluir o grupo apaga os arquivos", asy
   await groups.deleteGroup(group.id);
   assert.ok(!supabase.files.has(image.storageKey));
   assert.equal(await groups.findPublicGroup("dono", "g"), null);
+});
+
+test("PNG vira WebP menor, animações ficam intactas e todas ganham miniatura", async () => {
+  const user = await newUser("formatos");
+  const group = await newGroup(user.id, "g", "sequential", 0);
+  const noise = { width: 600, height: 400, channels: 3, background: "#888", noise: { type: "gaussian", mean: 128, sigma: 20 } } as const;
+  const png = await sharp({ create: noise }).png().toBuffer();
+  const frames = await Promise.all(["red", "blue"].map((background) =>
+    sharp({ create: { width: 20, height: 20, channels: 3, background } }).png().toBuffer()));
+  const animation = await sharp(frames, { join: { animated: true } }).gif().toBuffer();
+  // Só o bloco acTL antes do IDAT, que é como se reconhece um PNG animado.
+  const apng = Buffer.concat([png.subarray(0, 33), Buffer.from("\0\0\0\x08acTL\0\0\0\x02\0\0\0\0\0\0\0\0", "latin1"), png.subarray(33)]);
+  for (const [name, bytes] of [["a.png", png], ["b.gif", animation], ["c.png", apng]] as const) {
+    assert.equal(await groups.addImage(group.id, name, bytes), "ok");
+  }
+  const [still, gifImage, apngImage] = await groups.listImages(group.id);
+  assert.deepEqual([still.contentType, still.animated], ["image/webp", false]);
+  assert.ok(still.size < png.byteLength);
+  assert.deepEqual([gifImage.contentType, gifImage.animated], ["image/gif", true]);
+  assert.deepEqual(supabase.files.get(gifImage.storageKey), animation);
+  assert.deepEqual([apngImage.contentType, apngImage.animated], ["image/png", true]);
+  for (const image of [still, gifImage]) {
+    const mini = await sharp(supabase.files.get(groups.miniKey(image.id))).metadata();
+    assert.deepEqual([mini.format, mini.pages ?? 1], ["webp", 1]);
+  }
+  await groups.deleteImage(still);
+  assert.ok(!supabase.files.has(still.storageKey) && !supabase.files.has(groups.miniKey(still.id)));
+});
+
+test("endereço assinado é reaproveitado e renovado quando deixa de valer", async () => {
+  const group = await newGroup((await newUser("assinado")).id, "g", "random", 1);
+  const load = async () => (await groups.nextImage(group.username, group.slug))!.image!;
+  const read = async () => new Response(await groups.readImage(await load())).arrayBuffer();
+  assert.equal((await load()).signedUrl, null);
+  await read();
+  const { signedUrl, id } = await load();
+  assert.ok(signedUrl);
+  await read();
+  assert.equal((await load()).signedUrl, signedUrl);
+  await db()`UPDATE images SET signed_url = ${signedUrl.replace(".gif", ".vencido")} WHERE id = ${id}`;
+  assert.deepEqual(new Uint8Array(await read()), gif(1));
+  assert.ok((await load()).signedUrl?.includes(".gif"));
+  assert.equal(await groups.nextImage(group.username, "nao-existe"), null);
 });

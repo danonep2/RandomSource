@@ -35,6 +35,8 @@ no seu projeto Supabase; `npm run typecheck` confere os tipos.
   um parâmetro qualquer (`?1`, `?2`) para forçar consultas separadas. Serviços com proxy de imagens
   próprio também podem guardar cópia.
 
+- PNG e JPG viram WebP no envio, quando isso os deixa menores. GIFs e outras animações ficam como foram
+  enviados. O painel usa miniaturas paradas e mostra a animação ao passar o cursor.
 - O navegador nunca fala com o Supabase: todo acesso passa pelo servidor. As tabelas têm RLS ligado e
   nenhuma política, então a API pública do projeto não devolve nada.
 - As contas são próprias do site (tabela `users`), não do Supabase Auth, porque o cadastro não pede e-mail.

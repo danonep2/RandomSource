@@ -1,5 +1,6 @@
 import { EagerLink } from "@/components/eager-link.tsx";
 import { NewGroupForm } from "@/components/new-group-form.tsx";
+import { Thumb } from "@/components/thumb.tsx";
 import { listGroups } from "@/lib/groups.ts";
 import { siteOrigin } from "@/lib/origin.ts";
 import { requireUser } from "@/lib/session.ts";
@@ -18,7 +19,7 @@ export default async function Dashboard() {
             {groups.map((group) => (
               <li key={group.id}>
                 <EagerLink href={`/painel/${group.slug}`}>
-                  {group.coverId ? <img src={`/api/images/${group.coverId}`} alt="" /> : <span className="blank" />}
+                  {group.coverId ? <Thumb id={group.coverId} alt="" animated={group.coverAnimated ?? false} /> : <span className="blank" />}
                   <span className="group-text">
                     <strong>{group.name}</strong>
                     <code>/{user.username}/{group.slug}</code>

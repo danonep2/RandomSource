@@ -4,6 +4,7 @@ import { ConfirmButton } from "@/components/confirm-button.tsx";
 import { EagerLink } from "@/components/eager-link.tsx";
 import { GroupUrl } from "@/components/group-url.tsx";
 import { ModePicker } from "@/components/mode-picker.tsx";
+import { Thumb } from "@/components/thumb.tsx";
 import { Uploader } from "@/components/uploader.tsx";
 import { findGroupWithImages } from "@/lib/groups.ts";
 import { siteOrigin } from "@/lib/origin.ts";
@@ -33,7 +34,7 @@ export default async function GroupPage({ params }: { params: Promise<{ grupo: s
         <ol className="images">
           {images.map((image, index) => (
             <li key={image.id}>
-              <img src={`/api/images/${image.id}`} alt={image.filename} loading="lazy" />
+              <Thumb id={image.id} alt={image.filename} animated={image.animated} lazy />
               <div>
                 <span className="filename" title={image.filename}>{index + 1}. {image.filename}</span>
                 <ConfirmButton

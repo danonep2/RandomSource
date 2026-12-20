@@ -13,9 +13,9 @@ const notFound = (message: string) => new Response(message, { status: 404, heade
 
 export async function GET(_: Request, { params }: Context) {
   const { usuario, grupo } = await params;
-  const group = await findPublicGroup(usuario, grupo);
-  if (!group) return notFound("Grupo não encontrado.");
-  const image = await nextImage(group);
+  const next = await nextImage(usuario, grupo);
+  if (!next) return notFound("Grupo não encontrado.");
+  const { image } = next;
   if (!image) return notFound("Este grupo ainda não tem imagens.");
   return new Response(await readImage(image), {
     headers: { ...HEADERS, "Content-Type": image.contentType },

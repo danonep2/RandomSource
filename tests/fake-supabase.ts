@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -24,11 +25,18 @@ export async function startFakeSupabase() {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk);
     const body = Buffer.concat(chunks);
-    const key = request.url!.split("/").at(-1)!;
-    if (request.method === "POST") files.set(key, body);
+    const path = request.url!.split("?")[0];
+    const key = path.split("/").at(-1)!;
+    const signing = request.method === "POST" && path.includes("/object/sign/");
+    if (request.method === "POST" && !signing) files.set(key, body);
     if (request.method === "DELETE") for (const name of JSON.parse(body.toString()).prefixes) files.delete(name);
-    if (request.method === "GET") response.end(files.get(key));
-    else response.setHeader("Content-Type", "application/json").end("[]");
+    if (request.method === "GET") {
+      if (!files.has(key)) response.statusCode = 404;
+      response.end(files.get(key) ?? "{}");
+    } else if (signing) {
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify({ signedURL: `/object/sign/images/${key}?token=${randomUUID()}` }));
+    } else response.setHeader("Content-Type", "application/json").end("[]");
   });
   await new Promise<void>((resolve) => storage.listen(0, "127.0.0.1", resolve));
 
