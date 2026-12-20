@@ -6,9 +6,12 @@ function connect() {
   const local = ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
   return postgres(url, {
     ssl: local ? false : "require",
-    // O pooler do Supabase em modo transação (porta 6543) não aceita prepared statements.
-    prepare: false,
-    idle_timeout: 20,
+    // O pooler do Supabase (porta 6543) trava se uma conexão recebe uma consulta antes de responder a anterior.
+    max_pipeline: 1,
+    // Com a consulta já preparada, cada uma custa uma ida ao banco em vez de duas.
+    prepare: true,
+    // Abrir conexão custa centenas de ms; mantém aberta entre um clique e outro.
+    idle_timeout: 10 * 60,
     // storage_key no banco vira storageKey no código.
     transform: postgres.camel,
   });

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
-import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { AccountDialog } from "@/components/account-dialog.tsx";
 import { AccountLink } from "@/components/account-link.tsx";
+import { EagerLink } from "@/components/eager-link.tsx";
 import { Ocean } from "@/components/ocean.tsx";
 import { siteOrigin } from "@/lib/origin.ts";
 import { currentUser } from "@/lib/session.ts";
@@ -24,7 +24,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <Ocean />
         <header className="topbar">
-          <Link href={user ? "/painel" : "/"} className="brand">RandomSource</Link>
+          <EagerLink href={user ? "/painel" : "/"} className="brand">RandomSource</EagerLink>
           <nav>
             {user ? (
               <>

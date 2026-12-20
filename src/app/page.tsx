@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { AccountLink } from "@/components/account-link.tsx";
 import { Demo } from "@/components/demo.tsx";
+import { EagerLink } from "@/components/eager-link.tsx";
 import { siteOrigin } from "@/lib/origin.ts";
 import { currentUser } from "@/lib/session.ts";
 
@@ -15,7 +15,7 @@ export default async function Home() {
           aberto, entregamos outra imagem, em sequência ou de forma aleatória.
         </p>
         {user ? (
-          <Link href="/painel" className="button">Abrir meus grupos</Link>
+          <EagerLink href="/painel" className="button">Abrir meus grupos</EagerLink>
         ) : (
           <AccountLink mode="cadastro" className="button">Criar conta</AccountLink>
         )}

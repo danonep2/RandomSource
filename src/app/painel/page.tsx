@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { EagerLink } from "@/components/eager-link.tsx";
 import { NewGroupForm } from "@/components/new-group-form.tsx";
 import { listGroups } from "@/lib/groups.ts";
 import { siteOrigin } from "@/lib/origin.ts";
@@ -17,7 +17,7 @@ export default async function Dashboard() {
           <ul className="groups">
             {groups.map((group) => (
               <li key={group.id}>
-                <Link href={`/painel/${group.slug}`}>
+                <EagerLink href={`/painel/${group.slug}`}>
                   {group.coverId ? <img src={`/api/images/${group.coverId}`} alt="" /> : <span className="blank" />}
                   <span className="group-text">
                     <strong>{group.name}</strong>
@@ -27,7 +27,7 @@ export default async function Dashboard() {
                       {group.mode === "random" ? "aleatório" : "sequencial"}
                     </span>
                   </span>
-                </Link>
+                </EagerLink>
               </li>
             ))}
           </ul>

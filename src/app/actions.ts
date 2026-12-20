@@ -35,6 +35,7 @@ export async function newGroup(_: FormState, form: FormData): Promise<FormState>
   const user = await requireUser();
   const result = await createGroup(user.id, text(form, "name"), toMode(text(form, "mode")));
   if ("error" in result) return result;
+  revalidatePath("/painel");
   redirect(`/painel/${result.slug}`);
 }
 
@@ -49,6 +50,7 @@ export async function removeGroup(slug: string): Promise<void> {
   const user = await requireUser();
   const group = await findGroup(user.id, slug);
   if (group) await deleteGroup(group.id);
+  revalidatePath("/painel");
   redirect("/painel");
 }
 

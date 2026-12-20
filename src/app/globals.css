@@ -162,6 +162,17 @@ main > .url-box { margin-top: 0; }
 .delete.armed { font-weight: 700; }
 .danger .delete { margin-top: 12px; padding: 8px 16px; border: 1px solid currentColor; border-radius: var(--radius); text-decoration: none; }
 
+/* Blocos que ocupam o lugar do conteúdo enquanto ele carrega. O atraso evita um pisca-pisca em cargas rápidas. */
+.bone {
+  display: block; max-width: 100%; background: var(--line); border-radius: 6px;
+  animation: bone-in 0.2s 0.08s both, bone-pulse 1.6s 0.28s ease-in-out infinite;
+}
+.image-bone { aspect-ratio: 4 / 3; }
+@keyframes bone-in { from { opacity: 0; } }
+@keyframes bone-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 @media (max-width: 800px) {
   .hero, .dashboard { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .hero { padding-top: 8px; }

@@ -41,6 +41,19 @@ export async function findGroup(userId: string, slug: string): Promise<Group | n
   return group ?? null;
 }
 
+/** Grupo e imagens em uma só consulta, para a página do grupo abrir mais rápido. */
+export async function findGroupWithImages(
+  userId: string,
+  slug: string,
+): Promise<(Group & { images: Pick<Image, "id" | "filename">[] }) | null> {
+  const [group] = await db()<(Group & { images: Pick<Image, "id" | "filename">[] })[]>`
+    SELECT ${groupColumns()},
+      (SELECT COALESCE(json_agg(json_build_object('id', i.id, 'filename', i.filename) ORDER BY i.position), '[]')
+       FROM images i WHERE i.group_id = g.id) AS images
+    FROM groups g WHERE g.user_id = ${userId} AND g.slug = ${slug}`;
+  return group ?? null;
+}
+
 export async function findPublicGroup(username: string, slug: string): Promise<Group | null> {
   const [group] = await db()<Group[]>`
     SELECT ${groupColumns()} FROM groups g JOIN users u ON u.id = g.user_id

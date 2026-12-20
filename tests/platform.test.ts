@@ -105,6 +105,9 @@ test("imagem só é acessível ao dono e excluir o grupo apaga os arquivos", asy
   const [owner, other] = [await newUser("dono"), await newUser("outro")];
   const group = await newGroup(owner.id, "g", "random", 2);
   const [image] = await groups.listImages(group.id);
+  const page = await groups.findGroupWithImages(owner.id, "g");
+  assert.deepEqual(page?.images.map((item) => item.filename), ["1.gif", "2.gif"]);
+  assert.equal(await groups.findGroupWithImages(other.id, "g"), null);
   assert.ok(await groups.findOwnedImage(owner.id, image.id));
   assert.equal(await groups.findOwnedImage(other.id, image.id), null);
   assert.equal(await groups.findOwnedImage(owner.id, "nao-e-uuid"), null);

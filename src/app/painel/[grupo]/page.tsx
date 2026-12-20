@@ -1,24 +1,24 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { changeMode, removeGroup, removeImage } from "@/app/actions.ts";
 import { ConfirmButton } from "@/components/confirm-button.tsx";
+import { EagerLink } from "@/components/eager-link.tsx";
 import { GroupUrl } from "@/components/group-url.tsx";
 import { ModePicker } from "@/components/mode-picker.tsx";
 import { Uploader } from "@/components/uploader.tsx";
-import { findGroup, listImages } from "@/lib/groups.ts";
+import { findGroupWithImages } from "@/lib/groups.ts";
 import { siteOrigin } from "@/lib/origin.ts";
 import { MAX_IMAGES_PER_GROUP } from "@/lib/rules.ts";
 import { requireUser } from "@/lib/session.ts";
 
 export default async function GroupPage({ params }: { params: Promise<{ grupo: string }> }) {
   const user = await requireUser();
-  const group = await findGroup(user.id, (await params).grupo);
+  const group = await findGroupWithImages(user.id, (await params).grupo);
   if (!group) notFound();
-  const images = await listImages(group.id);
+  const { images } = group;
 
   return (
     <>
-      <Link href="/painel" className="back">Seus grupos</Link>
+      <EagerLink href="/painel" className="back">Seus grupos</EagerLink>
       <h1>{group.name}</h1>
       <GroupUrl url={`${await siteOrigin()}/${user.username}/${group.slug}`} hasImages={images.length > 0} />
 
